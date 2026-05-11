@@ -1,13 +1,87 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
+// Zde definujeme, že budeme používat PostgreSQL
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 1. Tabulka pro Sbory (Multi-tenancy základ)
+model Club {
+  id        String   @id @default(uuid())
+  name      String   // např. "SDH Orlová-Město"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   Member[]
+  parents   Parent[]
+}
+
+// Výčet možných kategorií pro rychlé filtrování
+enum Category {
+  PRIPRAVKA
+  MLADSI
+  STARSI
+  DOROST
+  VEDOUCI
+}
+
+// 2. Tabulka pro Členy (Děti / Dorost)
+model Member {
+  id               String   @id @default(uuid())
+  
+  // Vazba na konkrétní sbor
+  clubId           String
+  club             Club     @relation(fields: [clubId], references: [id])
+  
+  firstName        String
+  lastName         String
+  dateOfBirth      DateTime
+  joinedAtYear     Int      // Rok přihlášení (např. 2021)
+  
+  category         Category 
+  
+  healthIssues     String?  // Nepovinné pole (otazník znamená "může být prázdné")
+  clothingSize     String?  
+  hasPaidDues      Boolean  @default(false) 
+  
+  applicationFormUrl String? // Zde pak budeme ukládat odkaz na to PDF
+  
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  parents          ParentMember[]
+}
+
+// 3. Tabulka pro Rodiče
+model Parent {
+  id        String   @id @default(uuid())
+  
+  // Rodič je také přiřazen k danému sboru
+  clubId    String
+  club      Club     @relation(fields: [clubId], references: [id])
+  
+  firstName String
+  lastName  String
+  phone     String
+  email     String   @unique
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  children  ParentMember[]
+}
+
+// 4. Spojovací tabulka (Dítě může mít 2 rodiče, rodič může mít více dětí)
+model ParentMember {
+  memberId String
+  parentId String
+  
+  member   Member @relation(fields: [memberId], references: [id])
+  parent   Parent @relation(fields: [parentId], references: [id])
+
+  // Kompozitní primární klíč
+  @@id([memberId, parentId])
 }
